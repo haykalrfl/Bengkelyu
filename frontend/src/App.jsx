@@ -1,20 +1,23 @@
-import { useEffect, useState } from 'react'
-import { WrenchIcon } from './components/Icons'
-import DataProvider from './context/DataProvider'
-import { useAuth } from './hooks/useAuth'
-import AppLayout from './layouts/AppLayout'
-import AuthLayout from './layouts/AuthLayout'
-import Cashflows from './pages/Cashflows'
-import Customers from './pages/Customers'
-import Dashboard from './pages/Dashboard'
-import Inventory from './pages/Inventory'
-import Login from './pages/Login'
-import Mechanics from './pages/Mechanics'
-import Orders from './pages/Orders'
-import Payments from './pages/Payments'
-import Register from './pages/Register'
-import './App.css'
-import './styles/app.css'
+import { useEffect, useState } from "react";
+import { WrenchIcon } from "./components/Icons";
+import DataProvider from "./context/DataProvider";
+import { useAuth } from "./hooks/useAuth";
+
+import AppLayout from "./layouts/AppLayout";
+import AuthLayout from "./layouts/AuthLayout";
+
+import Login from "./pages/Login";
+import Register from "./pages/Register";
+import Dashboard from "./pages/Dashboard";
+import Orders from "./pages/Orders";
+import Cashflows from "./pages/Cashflows";
+import Payments from "./pages/Payments";
+import Customers from "./pages/Customers";
+import Inventory from "./pages/Inventory";
+import Mechanics from "./pages/Mechanics";
+
+import "./App.css";
+import "./styles/app.css";
 
 const PAGES = {
   dashboard: Dashboard,
@@ -24,11 +27,11 @@ const PAGES = {
   payments: Payments,
   cashflow: Cashflows,
   inventory: Inventory,
-}
+};
 
 function getPageFromHash() {
-  const value = window.location.hash.replace(/^#\/?/, '')
-  return PAGES[value] ? value : 'dashboard'
+  const value = window.location.hash.replace(/^#\/?/, "");
+  return PAGES[value] ? value : "dashboard";
 }
 
 function SplashScreen() {
@@ -42,51 +45,51 @@ function SplashScreen() {
         <span>Menyiapkan sesi Anda...</span>
       </div>
     </div>
-  )
+  );
 }
 
 export default function App() {
-  const { user, initializing } = useAuth()
-  const [authView, setAuthView] = useState('login')
-  const [page, setPage] = useState(getPageFromHash)
+  const { user, initializing } = useAuth();
+  const [authView, setAuthView] = useState("login");
+  const [page, setPage] = useState(getPageFromHash);
 
   useEffect(() => {
     function handleHashChange() {
-      setPage(getPageFromHash())
+      setPage(getPageFromHash());
     }
 
-    window.addEventListener('hashchange', handleHashChange)
-    return () => window.removeEventListener('hashchange', handleHashChange)
-  }, [])
+    window.addEventListener("hashchange", handleHashChange);
+    return () => window.removeEventListener("hashchange", handleHashChange);
+  }, []);
 
   function navigate(nextPage) {
-    const hash = `#/${nextPage}`
+    const hash = `#/${nextPage}`;
 
     if (window.location.hash === hash) {
-      setPage(nextPage)
-      return
+      setPage(nextPage);
+      return;
     }
 
-    window.location.hash = hash
+    window.location.hash = hash;
   }
 
   if (initializing) {
-    return <SplashScreen />
+    return <SplashScreen />;
   }
 
   if (!user) {
     return (
       <AuthLayout>
-        {authView === 'register' ? (
-          <Register onSwitch={() => setAuthView('login')} />
+        {authView === "register" ? (
+          <Register onSwitch={() => setAuthView("login")} />
         ) : (
-          <Login onSwitch={() => setAuthView('register')} />
+          <Login onSwitch={() => setAuthView("register")} />
         )}
       </AuthLayout>
-    )
+    );
   }
 
-  const PageComponent = PAGES[page] ?? Dashboard
+  const PageComponent = PAGES[page] ?? Dashboard;
 
   return (
     <DataProvider>
@@ -94,5 +97,5 @@ export default function App() {
         <PageComponent onNavigate={navigate} />
       </AppLayout>
     </DataProvider>
-  )
+  );
 }
