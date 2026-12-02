@@ -48,6 +48,25 @@ export default function Payments() {
   const pendingPayments = payments.filter(
     (payment) => payment.status === 'pending',
   )
+  const unbilledOrders = orders.filter(
+    (order) =>
+      order.status === 'selesai' &&
+      !payments.some((payment) => payment.orderId === order.id),
+  )
+  const receivableTotal =
+    pendingPayments.reduce(
+      (sum, payment) => sum + Number(payment.amount),
+      0,
+    ) +
+    unbilledOrders.reduce((sum, order) => sum + Number(order.estimate), 0)
+  const receivableCount = pendingPayments.length + unbilledOrders.length
+  const paidPayments = payments.filter(
+    (payment) => payment.status === 'lunas',
+  )
+  const paidTotal = paidPayments.reduce(
+    (sum, payment) => sum + Number(payment.amount),
+    0,
+  )
 
   const payableOrders = orders.filter(
     (order) =>
@@ -59,7 +78,9 @@ export default function Payments() {
     const keyword = search.trim().toLowerCase()
 
     return [...payments]
-      .sort((a, b) => b.paidAt.localeCompare(a.paidAt))
+      .sort((a, b) =>
+        String(b.paidAt ?? '').localeCompare(String(a.paidAt ?? '')),
+      )
       .filter((payment) => {
         if (statusFilter !== 'semua' && payment.status !== statusFilter) {
           return false
@@ -167,20 +188,15 @@ export default function Payments() {
         />
         <StatCard
           icon={ClockIcon}
-          label="Menunggu pembayaran"
-          value={formatCurrency(
-            pendingPayments.reduce(
-              (sum, payment) => sum + Number(payment.amount),
-              0,
-            ),
-          )}
-          hint={`${pendingPayments.length} tagihan pending`}
+          label="Piutang servis"
+          value={formatCurrency(receivableTotal)}
+          hint={`${receivableCount} tagihan terbuka`}
           tone="warning"
         />
         <StatCard
           icon={CheckCircleIcon}
           label="Transaksi lunas"
-          value={payments.filter((payment) => payment.status === 'lunas').length}
+          value={paidPayments.length}
           hint="Total sepanjang data demo"
           tone="blue"
         />
@@ -188,19 +204,27 @@ export default function Payments() {
           icon={WalletIcon}
           label="Rata-rata transaksi"
           value={formatCurrency(
-            payments.length > 0
-              ? payments.reduce(
-                  (sum, payment) => sum + Number(payment.amount),
-                  0,
-                ) / payments.length
-              : 0,
+            paidPayments.length > 0 ? paidTotal / paidPayments.length : 0,
           )}
-          hint="Dari seluruh transaksi"
+          hint="Dari transaksi lunas"
           tone="violet"
         />
       </div>
 
       <section className="card">
+        {unbilledOrders.length > 0 && (
+          <div className="finance-note">
+            <span>
+              <ClockIcon size={15} />
+              <strong>{unbilledOrders.length} order selesai</strong> belum
+              ditagih. Catat pembayarannya agar masuk ke arus kas.
+            </span>
+            <Button variant="ghost" className="btn-xs" onClick={openCreate}>
+              Catat sekarang
+            </Button>
+          </div>
+        )}
+
         <div className="toolbar">
           <SearchField
             value={search}
@@ -261,9 +285,11 @@ export default function Payments() {
                   return (
                     <tr key={payment.id}>
                       <td>
-                        <span className="cell-title">{payment.id}</span>
+                        <span className="cell-title job-id">{payment.id}</span>
                       </td>
-                      <td>{payment.orderId}</td>
+                      <td>
+                        <span className="job-id">{payment.orderId}</span>
+                      </td>
                       <td className="hide-md">
                         {customerName(payment.customerId)}
                       </td>
@@ -301,7 +327,7 @@ export default function Payments() {
             Menampilkan {filteredPayments.length} dari {payments.length}{' '}
             pembayaran
           </span>
-          <span>{formatCurrency(payments.reduce((sum, payment) => sum + Number(payment.amount), 0))} total tercatat</span>
+          <span>{formatCurrency(paidTotal)} total diterima</span>
         </footer>
       </section>
 
@@ -336,8 +362,8 @@ export default function Payments() {
           {payableOrders.length === 0 && (
             <p className="form-note form-field-full">
               <ClockIcon size={15} />
-              Semua order yang selesai sudah punya pembayaran lunas. Selesaikan
-              order lain terlebih dahulu.
+              Semua order selesai sudah punya catatan pembayaran. Selesaikan
+              order lain atau lunasi tagihan pending terlebih dahulu.
             </p>
           )}
 

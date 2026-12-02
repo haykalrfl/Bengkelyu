@@ -1,100 +1,167 @@
-import Badge from '../components/ui/Badge'
+// Workshop dashboard: bento layout with service pipeline and revenue spark.
+import { useState } from 'react'
 import Avatar from '../components/ui/Avatar'
-import PageHeader from '../components/ui/PageHeader'
-import StatCard from '../components/ui/StatCard'
+import Badge from '../components/ui/Badge'
 import Button from '../components/Button'
 import {
-  AlertTriangleIcon,
   ArrowRightIcon,
   BoxIcon,
-  ClipboardIcon,
-  CreditCardIcon,
   PlusIcon,
   TrendingDownIcon,
   TrendingUpIcon,
-  UsersIcon,
   WalletIcon,
 } from '../components/Icons'
 import { useAppData } from '../hooks/useAppData'
+import { useAuth } from '../hooks/useAuth'
 import {
   currentMonthKey,
   formatCurrency,
   formatDate,
   formatDateInput,
   monthKey,
-  previousMonthKey,
 } from '../utils/format'
 import { ORDER_STATUS } from '../utils/status'
 
-const STATUS_COLORS = {
-  antri: '#94a3b8',
-  dikerjakan: '#f97316',
-  selesai: '#3b82f6',
-  dibayar: '#10b981',
-  batal: '#ef4444',
-}
+const PIPELINE = [
+  { status: 'antri', color: 'var(--status-queue)' },
+  { status: 'dikerjakan', color: 'var(--status-progress)' },
+  { status: 'selesai', color: 'var(--status-done)' },
+  { status: 'dibayar', color: 'var(--status-paid)' },
+]
 
-function buildWeek(payments) {
+function buildWeek(orders, offset = 0) {
   return Array.from({ length: 7 }, (_, index) => {
     const date = new Date()
     date.setHours(12, 0, 0, 0)
-    date.setDate(date.getDate() - (6 - index))
+    date.setDate(date.getDate() - (6 - index) - offset)
 
     const key = formatDateInput(date)
-    const total = payments
-      .filter((payment) => payment.status === 'lunas' && payment.paidAt === key)
-      .reduce((sum, payment) => sum + Number(payment.amount), 0)
+    const entries = orders.filter(
+      (order) =>
+        (order.status === 'selesai' || order.status === 'dibayar') &&
+        (order.completedAt ?? order.createdAt) === key,
+    )
 
     return {
       key,
-      total,
+      total: entries.reduce((sum, order) => sum + Number(order.estimate), 0),
+      count: entries.length,
       label: new Intl.DateTimeFormat('id-ID', { weekday: 'short' }).format(date),
       fullLabel: formatDate(key),
     }
   })
 }
 
-function buildDonut(orders) {
-  const total = orders.length
-  if (total === 0) return { gradient: '#e4e7ec', total }
+function RevenueSpark({ week }) {
+  const width = 640
+  const height = 148
+  const padX = 8
+  const padTop = 16
+  const padBottom = 10
+  const max = Math.max(...week.map((day) => day.total), 1)
+  const usableWidth = width - padX * 2
+  const usableHeight = height - padTop - padBottom
+  const step = week.length > 1 ? usableWidth / (week.length - 1) : 0
 
-  let cursor = 0
-  const segments = Object.entries(STATUS_COLORS).map(([status, color]) => {
-    const count = orders.filter((order) => order.status === status).length
-    const start = cursor
-    cursor += (count / total) * 100
+  const points = week.map((day, index) => ({
+    ...day,
+    x: padX + step * index,
+    y: height - padBottom - (day.total / max) * usableHeight,
+  }))
 
-    return `${color} ${start}% ${cursor}%`
-  })
+  const linePath = points
+    .map(
+      (point, index) =>
+        `${index === 0 ? 'M' : 'L'} ${point.x.toFixed(1)} ${point.y.toFixed(1)}`,
+    )
+    .join(' ')
 
-  return { gradient: `conic-gradient(${segments.join(', ')})`, total }
+  const areaPath = `${linePath} L ${(padX + usableWidth).toFixed(1)} ${
+    height - padBottom
+  } L ${padX.toFixed(1)} ${height - padBottom} Z`
+
+  const peakIndex = week.reduce(
+    (best, day, index) => (day.total > week[best].total ? index : best),
+    0,
+  )
+  const hasRevenue = week.some((day) => day.total > 0)
+
+  return (
+    <div className="spark">
+      <svg
+        className="spark-svg"
+        viewBox={`0 0 ${width} ${height}`}
+        role="img"
+        aria-label="Grafik pendapatan tujuh hari terakhir"
+      >
+        <defs>
+          <linearGradient id="revenue-fill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="var(--brand)" stopOpacity="0.34" />
+            <stop offset="100%" stopColor="var(--brand)" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+
+        {[0.25, 0.5, 0.75].map((ratio) => (
+          <line
+            key={ratio}
+            className="spark-grid-line"
+            x1={padX}
+            x2={width - padX}
+            y1={padTop + usableHeight * ratio}
+            y2={padTop + usableHeight * ratio}
+          />
+        ))}
+
+        <path d={areaPath} fill="url(#revenue-fill)" />
+        <path className="spark-line" d={linePath} />
+
+        {points.map((point, index) => (
+          <circle
+            key={point.key}
+            className={`spark-dot ${
+              hasRevenue && index === peakIndex ? 'is-peak' : ''
+            }`}
+            cx={point.x}
+            cy={point.y}
+            r={hasRevenue && index === peakIndex ? 3.8 : 2.6}
+          >
+            <title>{`${point.fullLabel}: ${formatCurrency(point.total)}`}</title>
+          </circle>
+        ))}
+      </svg>
+
+      <div className="spark-labels" aria-hidden="true">
+        {week.map((day, index) => (
+          <span
+            key={day.key}
+            className={`spark-label ${
+              day.total > 0 && index === peakIndex ? 'is-peak' : ''
+            }`}
+            title={day.fullLabel}
+          >
+            {day.label}
+          </span>
+        ))}
+      </div>
+    </div>
+  )
 }
 
 export default function Dashboard({ onNavigate }) {
   const { orders, customers, mechanics, inventory, payments, cashflow } =
     useAppData()
+  const { user } = useAuth()
 
   const thisMonth = currentMonthKey()
-  const lastMonth = previousMonthKey()
-
-  const paidThisMonth = payments.filter(
-    (payment) =>
-      payment.status === 'lunas' && monthKey(payment.paidAt) === thisMonth,
-  )
-  const revenueThisMonth = paidThisMonth.reduce(
-    (sum, payment) => sum + Number(payment.amount),
-    0,
-  )
-  const revenueLastMonth = payments
-    .filter(
-      (payment) =>
-        payment.status === 'lunas' && monthKey(payment.paidAt) === lastMonth,
-    )
-    .reduce((sum, payment) => sum + Number(payment.amount), 0)
 
   const activeOrders = orders.filter(
     (order) => order.status === 'antri' || order.status === 'dikerjakan',
   )
+  const queuedCount = orders.filter((order) => order.status === 'antri').length
+  const workingCount = orders.filter(
+    (order) => order.status === 'dikerjakan',
+  ).length
+
   const lowStock = inventory
     .filter((item) => Number(item.stock) <= Number(item.minStock))
     .sort(
@@ -103,24 +170,44 @@ export default function Dashboard({ onNavigate }) {
         Number(b.stock) / Math.max(1, Number(b.minStock)),
     )
 
+  const week = buildWeek(orders)
+  const weekTotal = week.reduce((sum, day) => sum + day.total, 0)
+  const weekCount = week.reduce((sum, day) => sum + day.count, 0)
+  const previousWeek = buildWeek(orders, 7)
+  const previousWeekTotal = previousWeek.reduce(
+    (sum, day) => sum + day.total,
+    0,
+  )
+
   const revenueTrend =
-    revenueLastMonth > 0
+    previousWeekTotal > 0
       ? {
           value: `${Math.abs(
             Math.round(
-              ((revenueThisMonth - revenueLastMonth) / revenueLastMonth) * 100,
+              ((weekTotal - previousWeekTotal) / previousWeekTotal) * 100,
             ),
           )}%`,
-          direction:
-            revenueThisMonth >= revenueLastMonth ? 'up' : 'down',
-          label: 'Dibanding bulan lalu',
+          direction: weekTotal >= previousWeekTotal ? 'up' : 'down',
+          label: 'Dibanding 7 hari sebelumnya',
         }
       : null
 
-  const week = buildWeek(payments)
-  const weekMax = Math.max(...week.map((day) => day.total), 1)
-  const weekTotal = week.reduce((sum, day) => sum + day.total, 0)
-  const donut = buildDonut(orders)
+  const pipeline = PIPELINE.map(({ status, color }) => {
+    const items = orders.filter((order) => order.status === status)
+
+    return {
+      status,
+      color,
+      label: ORDER_STATUS[status].label,
+      count: items.length,
+      value: items.reduce((sum, order) => sum + Number(order.estimate), 0),
+    }
+  })
+  const pipelineTotal = pipeline.reduce((sum, item) => sum + item.count, 0)
+  const activeValue = activeOrders.reduce(
+    (sum, order) => sum + Number(order.estimate),
+    0,
+  )
 
   const recentOrders = [...orders]
     .sort((a, b) => {
@@ -140,166 +227,227 @@ export default function Dashboard({ onNavigate }) {
     .reduce((sum, entry) => sum + Number(entry.amount), 0)
   const cashflowScale = Math.max(income, expense, 1)
 
+  const pendingPayments = payments.filter(
+    (payment) => payment.status === 'pending',
+  )
+  const unbilledOrders = orders.filter(
+    (order) =>
+      order.status === 'selesai' &&
+      !payments.some((payment) => payment.orderId === order.id),
+  )
+  const receivableTotal =
+    pendingPayments.reduce(
+      (sum, payment) => sum + Number(payment.amount),
+      0,
+    ) +
+    unbilledOrders.reduce((sum, order) => sum + Number(order.estimate), 0)
+  const receivableCount = pendingPayments.length + unbilledOrders.length
+
+  const activeMechanics = mechanics.filter(
+    (mechanic) => mechanic.status === 'aktif',
+  )
+  const maxJobs = Math.max(
+    ...activeMechanics.map(
+      (mechanic) =>
+        activeOrders.filter((order) => order.mechanicId === mechanic.id).length,
+    ),
+    3,
+  )
+
   function customerName(customerId) {
     return (
       customers.find((customer) => customer.id === customerId)?.name ?? '-'
     )
   }
 
-  function mechanicName(mechanicId) {
-    return (
-      mechanics.find((mechanic) => mechanic.id === mechanicId)?.name ?? '-'
-    )
-  }
+  const firstName = user?.name?.split(' ')[0] ?? 'Bos'
+  const [todayLabel] = useState(() => formatDate(new Date(), 'long'))
 
   return (
     <div className="page">
-      <PageHeader
-        eyebrow="Ringkasan"
-        title="Dashboard bengkel"
-        description="Pantau performa bengkel, order yang sedang berjalan, dan kondisi stok dalam satu layar."
-        actions={
-          <>
-            <Button
-              variant="ghost"
-              className="btn-sm"
-              onClick={() => onNavigate('cashflow')}
-            >
-              <WalletIcon size={16} /> Lihat arus kas
-            </Button>
-            <Button className="btn-sm" onClick={() => onNavigate('orders')}>
-              <PlusIcon size={16} /> Order baru
-            </Button>
-          </>
-        }
-      />
+      <header className="dash-head">
+        <div className="dash-head-copy">
+          <span className="dash-eyebrow">
+            <span className="live-dot" aria-hidden="true" />
+            Operasional bengkel · {todayLabel}
+          </span>
+          <h1>Selamat datang, {firstName}</h1>
+          <p>
+            <strong>{queuedCount} order antre</strong>,{' '}
+            <strong>{workingCount} sedang dikerjakan</strong> — {activeOrders.length}{' '}
+            kendaraan masih di bengkel.
+          </p>
+        </div>
 
-      <div className="stats-grid">
-        <StatCard
-          icon={CreditCardIcon}
-          label="Pendapatan bulan ini"
-          value={formatCurrency(revenueThisMonth)}
-          hint={`${paidThisMonth.length} transaksi lunas`}
-          trend={revenueTrend}
-          tone="brand"
-        />
-        <StatCard
-          icon={ClipboardIcon}
-          label="Order aktif"
-          value={activeOrders.length}
-          hint={`${orders.filter((order) => order.status === 'antri').length} menunggu, ${orders.filter((order) => order.status === 'dikerjakan').length} dikerjakan`}
-          tone="blue"
-        />
-        <StatCard
-          icon={UsersIcon}
-          label="Total pelanggan"
-          value={customers.length}
-          hint={`${customers.filter((customer) => monthKey(customer.joinedAt) === thisMonth).length} pelanggan baru bulan ini`}
-          tone="violet"
-        />
-        <StatCard
-          icon={AlertTriangleIcon}
-          label="Stok menipis"
-          value={lowStock.length}
-          hint={
-            lowStock.length > 0
-              ? 'Perlu segera diisi ulang'
-              : 'Semua stok dalam kondisi aman'
-          }
-          tone={lowStock.length > 0 ? 'danger' : 'emerald'}
-        />
-      </div>
+        <div className="dash-head-actions">
+          <Button
+            variant="ghost"
+            className="btn-sm"
+            onClick={() => onNavigate('cashflow')}
+          >
+            <WalletIcon size={16} /> Lihat arus kas
+          </Button>
+          <Button className="btn-sm" onClick={() => onNavigate('orders')}>
+            <PlusIcon size={16} /> Order baru
+          </Button>
+        </div>
+      </header>
 
       <div className="dashboard-grid">
-        <section className="card grid-span-8">
-          <header className="card-head">
+        <section className="panel dash-revenue grid-span-8">
+          <div className="panel-head">
             <div>
-              <h2>Pendapatan 7 hari terakhir</h2>
-              <p>Total pembayaran lunas per hari</p>
-            </div>
-            <div className="card-head-metric">
-              <strong>{formatCurrency(weekTotal)}</strong>
-              <span>Total seminggu</span>
-            </div>
-          </header>
-
-          <div className="bar-chart" role="img" aria-label="Grafik pendapatan tujuh hari terakhir">
-            {week.map((day) => (
-              <div className="bar-chart-col" key={day.key}>
-                <span className="bar-chart-value">
-                  {day.total > 0 ? formatCurrency(day.total) : ''}
-                </span>
-                <div className="bar-chart-track">
+              <span
+                className="panel-kicker"
+                title="Nilai order yang sudah selesai atau dibayar"
+              >
+                Pendapatan servis · 7 hari
+              </span>
+              <strong className="dash-revenue-value">
+                {formatCurrency(weekTotal)}
+              </strong>
+              <div className="dash-revenue-meta">
+                {revenueTrend && (
                   <span
-                    className={`bar-chart-bar ${day.total === 0 ? 'is-empty' : ''}`}
+                    className={`dash-trend is-${revenueTrend.direction}`}
+                    title={revenueTrend.label}
+                  >
+                    {revenueTrend.direction === 'down' ? (
+                      <TrendingDownIcon size={12} />
+                    ) : (
+                      <TrendingUpIcon size={12} />
+                    )}
+                    {revenueTrend.value}
+                  </span>
+                )}
+                <span>{weekCount} order selesai</span>
+                <span>Rata-rata {formatCurrency(weekTotal / 7)}/hari</span>
+              </div>
+            </div>
+
+            <span className="panel-index" aria-hidden="true">
+              01
+            </span>
+          </div>
+
+          <RevenueSpark week={week} />
+
+          <div className="dash-metric-rail">
+            <div className="dash-metric">
+              <span className="dash-metric-label">Order aktif</span>
+              <strong className="dash-metric-value">
+                {activeOrders.length}
+              </strong>
+            </div>
+            <div className="dash-metric">
+              <span className="dash-metric-label">Pelanggan</span>
+              <strong className="dash-metric-value">{customers.length}</strong>
+            </div>
+            <div className="dash-metric">
+              <span className="dash-metric-label">Stok menipis</span>
+              <strong
+                className={`dash-metric-value ${
+                  lowStock.length > 0 ? 'is-warning' : ''
+                }`}
+              >
+                {lowStock.length}
+              </strong>
+            </div>
+            <div className="dash-metric">
+              <span
+                className="dash-metric-label"
+                title="Pembayaran pending dan order selesai yang belum ditagih"
+              >
+                Piutang servis
+              </span>
+              <strong
+                className="dash-metric-value is-money"
+                title={`${receivableCount} tagihan terbuka`}
+              >
+                {formatCurrency(receivableTotal)}
+              </strong>
+            </div>
+          </div>
+        </section>
+
+        <section className="panel grid-span-4">
+          <div className="panel-head">
+            <div>
+              <span className="panel-kicker">Alur servis</span>
+              <h2 className="panel-title">Status order</h2>
+            </div>
+            <span className="panel-index" aria-hidden="true">
+              02
+            </span>
+          </div>
+
+          <div className="pipeline-bar" aria-hidden="true">
+            {pipelineTotal === 0 ? (
+              <span className="pipeline-seg is-empty" />
+            ) : (
+              pipeline
+                .filter((item) => item.count > 0)
+                .map((item) => (
+                  <span
+                    key={item.status}
+                    className="pipeline-seg"
                     style={{
-                      height: `${Math.max(4, (day.total / weekMax) * 100)}%`,
+                      flexGrow: item.count,
+                      background: item.color,
                     }}
-                    title={`${day.fullLabel}: ${formatCurrency(day.total)}`}
                   />
-                </div>
-                <span className="bar-chart-label">{day.label}</span>
-              </div>
+                ))
+            )}
+          </div>
+
+          <ul className="pipeline-list">
+            {pipeline.map((item) => (
+              <li key={item.status}>
+                <button
+                  type="button"
+                  className="pipeline-item"
+                  onClick={() => onNavigate('orders')}
+                >
+                  <span
+                    className="pipeline-dot"
+                    style={{ background: item.color }}
+                    aria-hidden="true"
+                  />
+                  <span>{item.label}</span>
+                  <span className="pipeline-meta">
+                    <strong>{item.count}</strong>
+                    <span>{formatCurrency(item.value)}</span>
+                  </span>
+                </button>
+              </li>
             ))}
+          </ul>
+
+          <div className="pipeline-foot">
+            <span>{activeOrders.length} pekerjaan berjalan</span>
+            <strong>{formatCurrency(activeValue)}</strong>
           </div>
         </section>
 
-        <section className="card grid-span-4">
-          <header className="card-head">
+        <section className="panel dash-orders grid-span-8">
+          <div className="panel-head">
             <div>
-              <h2>Status order</h2>
-              <p>Distribusi seluruh order</p>
+              <span className="panel-kicker">Antrean terbaru</span>
+              <h2 className="panel-title">Order terakhir masuk</h2>
             </div>
-          </header>
-
-          <div className="donut-wrap">
-            <div
-              className="donut"
-              style={{ background: donut.gradient }}
-              role="img"
-              aria-label={`Total ${donut.total} order`}
-            >
-              <div className="donut-hole">
-                <strong>{donut.total}</strong>
-                <span>Order</span>
-              </div>
+            <div className="panel-head-tools">
+              <span className="panel-index panel-index-sm" aria-hidden="true">
+                03
+              </span>
+              <button
+                type="button"
+                className="link-button"
+                onClick={() => onNavigate('orders')}
+              >
+                Lihat semua <ArrowRightIcon size={14} />
+              </button>
             </div>
-
-            <ul className="donut-legend">
-              {Object.entries(STATUS_COLORS).map(([status, color]) => {
-                const count = orders.filter(
-                  (order) => order.status === status,
-                ).length
-
-                return (
-                  <li key={status}>
-                    <span
-                      className="legend-dot"
-                      style={{ background: color }}
-                    />
-                    <span>{ORDER_STATUS[status].label}</span>
-                    <strong>{count}</strong>
-                  </li>
-                )
-              })}
-            </ul>
           </div>
-        </section>
-
-        <section className="card grid-span-8">
-          <header className="card-head">
-            <div>
-              <h2>Order terbaru</h2>
-              <p>Lima order yang terakhir masuk</p>
-            </div>
-            <button
-              type="button"
-              className="link-button"
-              onClick={() => onNavigate('orders')}
-            >
-              Lihat semua <ArrowRightIcon size={14} />
-            </button>
-          </header>
 
           <div className="table-wrap">
             <table className="table">
@@ -307,7 +455,6 @@ export default function Dashboard({ onNavigate }) {
                 <tr>
                   <th>Order</th>
                   <th>Pelanggan</th>
-                  <th>Mekanik</th>
                   <th>Status</th>
                   <th className="text-right">Estimasi</th>
                 </tr>
@@ -319,13 +466,21 @@ export default function Dashboard({ onNavigate }) {
                   return (
                     <tr key={order.id}>
                       <td>
-                        <span className="cell-title">{order.id}</span>
-                        <span className="cell-sub">{order.vehicle.plate}</span>
+                        <span className="cell-title job-id">{order.id}</span>
+                        <span className="cell-sub">
+                          <span className="plate-tag">
+                            {order.vehicle.plate}
+                          </span>{' '}
+                          <span className="dash-order-model">
+                            {order.vehicle.model}
+                          </span>
+                        </span>
                       </td>
                       <td>{customerName(order.customerId)}</td>
-                      <td>{mechanicName(order.mechanicId)}</td>
                       <td>
-                        <Badge tone={status.tone}>{status.label}</Badge>
+                        <Badge tone={status.tone} dot>
+                          {status.label}
+                        </Badge>
                       </td>
                       <td className="text-right">
                         <strong>{formatCurrency(order.estimate)}</strong>
@@ -338,26 +493,33 @@ export default function Dashboard({ onNavigate }) {
           </div>
         </section>
 
-        <section className="card grid-span-4">
-          <header className="card-head">
+        <section className="panel grid-span-4">
+          <div className="panel-head">
             <div>
-              <h2>Stok menipis</h2>
-              <p>Sparepart yang perlu diisi ulang</p>
+              <span className="panel-kicker">Inventori</span>
+              <h2 className="panel-title">Stok menipis</h2>
             </div>
-            <span className="card-icon card-icon-warning">
-              <BoxIcon size={18} />
+            <span className="panel-index" aria-hidden="true">
+              04
             </span>
-          </header>
+          </div>
 
           {lowStock.length === 0 ? (
-            <p className="inline-empty">Semua stok aman. Kerja bagus!</p>
+            <div className="empty-state">
+              <span className="empty-state-icon">
+                <BoxIcon size={20} />
+              </span>
+              <strong>Semua stok aman</strong>
+              <p>Tidak ada sparepart yang perlu diisi ulang hari ini.</p>
+            </div>
           ) : (
             <ul className="stock-list">
               {lowStock.slice(0, 4).map((item) => {
                 const ratio = Math.min(
                   100,
                   Math.round(
-                    (Number(item.stock) / Math.max(1, Number(item.minStock))) *
+                    (Number(item.stock) /
+                      Math.max(1, Number(item.minStock))) *
                       100,
                   ),
                 )
@@ -375,7 +537,9 @@ export default function Dashboard({ onNavigate }) {
                     </div>
                     <div className="stock-track">
                       <span
-                        className="stock-fill is-low"
+                        className={`stock-fill ${
+                          ratio <= 50 ? 'is-empty-stock' : 'is-low'
+                        }`}
                         style={{ width: `${Math.max(6, ratio)}%` }}
                       />
                     </div>
@@ -397,59 +561,87 @@ export default function Dashboard({ onNavigate }) {
           </button>
         </section>
 
-        <section className="card grid-span-6">
-          <header className="card-head">
+        <section className="panel grid-span-6">
+          <div className="panel-head">
             <div>
-              <h2>Beban mekanik</h2>
-              <p>Order aktif yang sedang ditangani</p>
+              <span className="panel-kicker">Tim hari ini</span>
+              <h2 className="panel-title">Mekanik bertugas</h2>
             </div>
-            <button
-              type="button"
-              className="link-button"
-              onClick={() => onNavigate('mechanics')}
-            >
-              Lihat tim <ArrowRightIcon size={14} />
-            </button>
-          </header>
+            <div className="panel-head-tools">
+              <span className="panel-index panel-index-sm" aria-hidden="true">
+                05
+              </span>
+              <button
+                type="button"
+                className="link-button"
+                onClick={() => onNavigate('mechanics')}
+              >
+                Lihat tim <ArrowRightIcon size={14} />
+              </button>
+            </div>
+          </div>
 
-          <ul className="mechanic-list">
-            {mechanics
-              .filter((mechanic) => mechanic.status === 'aktif')
-              .map((mechanic) => {
-                const jobs = activeOrders.filter(
-                  (order) => order.mechanicId === mechanic.id,
-                ).length
+          <ul className="dash-team-list">
+            {activeMechanics.map((mechanic) => {
+              const jobs = activeOrders.filter(
+                (order) => order.mechanicId === mechanic.id,
+              ).length
 
-                return (
-                  <li key={mechanic.id}>
+              return (
+                <li key={mechanic.id}>
+                  <span className="dash-team-avatar">
                     <Avatar name={mechanic.name} size="sm" />
-                    <span className="mechanic-copy">
-                      <strong>{mechanic.name}</strong>
-                      <span>{mechanic.specialty}</span>
+                    <span
+                      className={`dash-team-dot ${jobs > 0 ? 'is-busy' : ''}`}
+                      aria-hidden="true"
+                    />
+                  </span>
+                  <span className="dash-team-copy">
+                    <strong>{mechanic.name}</strong>
+                    <span>{mechanic.specialty}</span>
+                  </span>
+                  <span
+                    className="dash-team-load"
+                    title={`${jobs} order aktif`}
+                    aria-hidden="true"
+                  >
+                    <span className="dash-team-track">
+                      <span
+                        className="dash-team-fill"
+                        style={{ width: `${(jobs / maxJobs) * 100}%` }}
+                      />
                     </span>
-                    <Badge tone={jobs > 0 ? 'warning' : 'neutral'}>
-                      {jobs > 0 ? `${jobs} order` : 'Kosong'}
-                    </Badge>
-                  </li>
-                )
-              })}
+                  </span>
+                  <span
+                    className={`dash-team-count ${jobs === 0 ? 'is-idle' : ''}`}
+                  >
+                    {jobs}
+                  </span>
+                </li>
+              )
+            })}
           </ul>
         </section>
 
-        <section className="card grid-span-6">
-          <header className="card-head">
+        <section className="panel grid-span-6">
+          <div className="panel-head">
             <div>
-              <h2>Arus kas bulan ini</h2>
-              <p>Pemasukan dan pengeluaran berjalan</p>
+              <span className="panel-kicker">Kas bengkel</span>
+              <h2 className="panel-title">Arus kas bulan ini</h2>
             </div>
-            <button
-              type="button"
-              className="link-button"
-              onClick={() => onNavigate('cashflow')}
-            >
-              Detail <ArrowRightIcon size={14} />
-            </button>
-          </header>
+            <div className="panel-head-tools">
+              <span className="panel-index panel-index-sm" aria-hidden="true">
+                06
+              </span>
+              <button
+                type="button"
+                className="link-button"
+                onClick={() => onNavigate('cashflow')}
+              >
+                Detail <ArrowRightIcon size={14} />
+              </button>
+            </div>
+          </div>
 
           <div className="cashflow-summary">
             <div className="cashflow-row">

@@ -4,6 +4,7 @@ import {
   CreditCardIcon,
   WrenchIcon,
 } from '../components/Icons'
+import ThemeToggle from '../components/ui/ThemeToggle'
 
 const CURRENT_YEAR = new Date().getFullYear()
 
@@ -36,7 +37,7 @@ export default function AuthLayout({ children }) {
             </span>
             <span className="brand-word">
               <strong>Bengkelyu</strong>
-              <span>Workshop management</span>
+              <span>Workshop ops</span>
             </span>
           </div>
 
@@ -78,9 +79,11 @@ export default function AuthLayout({ children }) {
             </span>
             <span className="brand-word">
               <strong>Bengkelyu</strong>
-              <span>Workshop management</span>
+              <span>Workshop ops</span>
             </span>
           </div>
+
+          <ThemeToggle />
         </div>
 
         <div className="auth-main-body">

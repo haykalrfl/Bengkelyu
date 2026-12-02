@@ -204,7 +204,7 @@ export default function Mechanics() {
                     {jobs.slice(0, 2).map((order) => (
                       <li key={order.id}>
                         <span>
-                          <strong>{order.id}</strong>
+                          <strong className="job-id">{order.id}</strong>
                           <span>
                             {order.vehicle.model} — {order.vehicle.plate}
                           </span>

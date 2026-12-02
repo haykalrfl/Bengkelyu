@@ -1,6 +1,9 @@
 import { useEffect, useId } from 'react'
 import { XIcon } from '../Icons'
 
+let openModalCount = 0
+let previousBodyOverflow = ''
+
 export default function Modal({
   open,
   title,
@@ -9,6 +12,7 @@ export default function Modal({
   children,
   footer,
   size = 'md',
+  closeOnEscape = true,
 }) {
   const titleId = useId()
 
@@ -16,18 +20,25 @@ export default function Modal({
     if (!open) return undefined
 
     function handleKeyDown(event) {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape' && closeOnEscape) onClose()
     }
 
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
+    if (openModalCount === 0) {
+      previousBodyOverflow = document.body.style.overflow
+      document.body.style.overflow = 'hidden'
+    }
+    openModalCount += 1
+
     document.addEventListener('keydown', handleKeyDown)
 
     return () => {
-      document.body.style.overflow = previousOverflow
+      openModalCount = Math.max(0, openModalCount - 1)
+      if (openModalCount === 0) {
+        document.body.style.overflow = previousBodyOverflow
+      }
       document.removeEventListener('keydown', handleKeyDown)
     }
-  }, [open, onClose])
+  }, [open, onClose, closeOnEscape])
 
   if (!open) return null
 

@@ -1,94 +1,93 @@
-import { useState } from 'react'
-import Button from '../components/Button'
-import Input from '../components/Input'
+import { useState } from "react";
+import Button from "../components/Button";
+import Input from "../components/Input";
 import {
   AlertIcon,
   ArrowRightIcon,
   LockIcon,
   MailIcon,
-  ShieldIcon,
   SparklesIcon,
-} from '../components/Icons'
-import { useAuth } from '../hooks/useAuth'
-import { ApiError } from '../services/api'
+} from "../components/Icons";
+import { useAuth } from "../hooks/useAuth";
+import { ApiError } from "../services/api";
 
 const EMPTY_FORM = {
-  email: '',
-  password: '',
-}
+  email: "",
+  password: "",
+};
 
 function validate(values) {
-  const errors = {}
+  const errors = {};
 
   if (!values.email.trim()) {
-    errors.email = 'Email wajib diisi.'
+    errors.email = "Email wajib diisi.";
   } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim())) {
-    errors.email = 'Format email tidak valid.'
+    errors.email = "Format email tidak valid.";
   }
 
   if (!values.password) {
-    errors.password = 'Password wajib diisi.'
+    errors.password = "Password wajib diisi.";
   }
 
-  return errors
+  return errors;
 }
 
 export default function Login({ onSwitch }) {
-  const { login, loginDemo } = useAuth()
-  const [values, setValues] = useState(EMPTY_FORM)
-  const [errors, setErrors] = useState({})
-  const [formError, setFormError] = useState('')
-  const [submitting, setSubmitting] = useState(false)
+  const { login, loginDemo } = useAuth();
+  const [values, setValues] = useState(EMPTY_FORM);
+  const [errors, setErrors] = useState({});
+  const [formError, setFormError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   function handleChange(event) {
-    const { name, value } = event.target
+    const { name, value } = event.target;
 
-    setValues((previous) => ({ ...previous, [name]: value }))
+    setValues((previous) => ({ ...previous, [name]: value }));
     setErrors((previous) => {
-      if (!previous[name]) return previous
+      if (!previous[name]) return previous;
 
-      const next = { ...previous }
-      delete next[name]
-      return next
-    })
+      const next = { ...previous };
+      delete next[name];
+      return next;
+    });
 
-    if (formError) setFormError('')
+    if (formError) setFormError("");
   }
 
   async function handleSubmit(event) {
-    event.preventDefault()
+    event.preventDefault();
 
-    const nextErrors = validate(values)
+    const nextErrors = validate(values);
     if (Object.keys(nextErrors).length > 0) {
-      setErrors(nextErrors)
-      return
+      setErrors(nextErrors);
+      return;
     }
 
-    setSubmitting(true)
-    setFormError('')
-    setErrors({})
+    setSubmitting(true);
+    setFormError("");
+    setErrors({});
 
     try {
       await login({
         email: values.email.trim(),
         password: values.password,
-      })
+      });
     } catch (error) {
       if (error instanceof ApiError) {
-        setFormError(error.message)
+        setFormError(error.message);
 
-        const fieldErrors = {}
+        const fieldErrors = {};
         for (const [field, messages] of Object.entries(error.errors ?? {})) {
           if (field in values && Array.isArray(messages) && messages.length) {
-            fieldErrors[field] = messages[0]
+            fieldErrors[field] = messages[0];
           }
         }
-        setErrors(fieldErrors)
+        setErrors(fieldErrors);
       } else {
-        setFormError('Terjadi kesalahan tak terduga. Silakan coba lagi.')
+        setFormError("Terjadi kesalahan tak terduga. Silakan coba lagi.");
       }
     } finally {
-      setSubmitting(false)
+      setSubmitting(false);
     }
   }
 
@@ -97,10 +96,10 @@ export default function Login({ onSwitch }) {
       <header className="auth-card-head">
         <span className="auth-eyebrow auth-eyebrow-small">Selamat datang</span>
         <h2>Masuk ke akun Anda</h2>
-        <p>
+        {/* <p>
           Lanjutkan pengelolaan order servis, pembayaran, dan stok bengkel dari
           satu dashboard.
-        </p>
+        </p> */}
       </header>
 
       <form className="auth-form" onSubmit={handleSubmit} noValidate>
@@ -160,21 +159,21 @@ export default function Login({ onSwitch }) {
         <SparklesIcon size={17} /> Coba mode demo
       </Button>
 
-      <p className="auth-demo-hint">
+      {/* <p className="auth-demo-hint">
         Langsung masuk dengan data contoh tanpa perlu menjalankan backend.
-      </p>
+      </p> */}
 
       <p className="auth-switch">
-        Belum punya akun?{' '}
+        Belum punya akun?{" "}
         <button type="button" onClick={onSwitch}>
           Daftar sekarang
         </button>
       </p>
 
-      <p className="auth-legal">
+      {/* <p className="auth-legal">
         <ShieldIcon size={14} />
         <span>Akses aman dengan sesi token. Keluar kapan saja dari dashboard.</span>
-      </p>
+      </p> */}
     </>
-  )
+  );
 }

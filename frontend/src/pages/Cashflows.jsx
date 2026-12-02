@@ -106,8 +106,14 @@ export default function Cashflow() {
         if (typeFilter !== 'semua' && entry.type !== typeFilter) return false
         if (!keyword) return true
 
-        return [entry.description, entry.category, entry.type].some((value) =>
-          String(value).toLowerCase().includes(keyword),
+        return [
+          entry.description,
+          entry.category,
+          entry.type,
+          entry.orderId,
+          entry.paymentId,
+        ].some((value) =>
+          String(value ?? '').toLowerCase().includes(keyword),
         )
       })
   }, [cashflow, search, typeFilter])
@@ -173,7 +179,7 @@ export default function Cashflow() {
       <PageHeader
         eyebrow="Keuangan"
         title="Arus kas"
-        description="Catat pemasukan dan pengeluaran bengkel supaya kondisi kas selalu terlihat."
+        description="Pembayaran order otomatis masuk ke kas; catat juga pemasukan dan pengeluaran lain bengkel."
         actions={
           <Button className="btn-sm" onClick={openCreate}>
             <PlusIcon size={16} /> Catat transaksi
@@ -320,7 +326,10 @@ export default function Cashflow() {
                       <td>{formatDate(entry.date)}</td>
                       <td>
                         <span className="cell-title">{entry.description}</span>
-                        <span className="cell-sub">{entry.id}</span>
+                        <span className="cell-sub job-id">
+                          {entry.id}
+                          {entry.orderId ? ` · ${entry.orderId}` : ''}
+                        </span>
                       </td>
                       <td className="hide-sm">{entry.category}</td>
                       <td>

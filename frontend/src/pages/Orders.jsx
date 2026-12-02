@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import Badge from '../components/ui/Badge'
+import CustomerForm from '../components/ui/CustomerForm'
 import EmptyState from '../components/ui/EmptyState'
 import Modal from '../components/ui/Modal'
 import PageHeader from '../components/ui/PageHeader'
@@ -30,12 +31,19 @@ const EMPTY_FORM = {
 }
 
 export default function ServiceOrders() {
-  const { orders, customers, mechanics, addOrder, updateOrderStatus } =
-    useAppData()
+  const {
+    orders,
+    customers,
+    mechanics,
+    addOrder,
+    addCustomer,
+    updateOrderStatus,
+  } = useAppData()
 
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('semua')
   const [createOpen, setCreateOpen] = useState(false)
+  const [customerOpen, setCustomerOpen] = useState(false)
   const [selectedId, setSelectedId] = useState(null)
   const [form, setForm] = useState(EMPTY_FORM)
   const [formError, setFormError] = useState('')
@@ -98,8 +106,15 @@ export default function ServiceOrders() {
 
   function closeCreate() {
     setCreateOpen(false)
+    setCustomerOpen(false)
     setForm(EMPTY_FORM)
     setFormError('')
+  }
+
+  function handleCreateCustomer(payload) {
+    const customer = addCustomer(payload)
+    setForm((previous) => ({ ...previous, customerId: customer.id }))
+    setCustomerOpen(false)
   }
 
   function handleChange(event) {
@@ -231,7 +246,7 @@ export default function ServiceOrders() {
                   return (
                     <tr key={order.id}>
                       <td>
-                        <span className="cell-title">{order.id}</span>
+                        <span className="cell-title job-id">{order.id}</span>
                         <span className="cell-sub">
                           {formatDate(order.createdAt)}
                         </span>
@@ -293,6 +308,7 @@ export default function ServiceOrders() {
       <Modal
         open={createOpen}
         onClose={closeCreate}
+        closeOnEscape={!customerOpen}
         title="Buat order servis"
         description="Isi data pelanggan, kendaraan, dan mekanik yang menangani."
         size="lg"
@@ -314,22 +330,33 @@ export default function ServiceOrders() {
             </p>
           )}
 
-          <label className="form-field">
+          <div className="form-field">
             <span>Pelanggan</span>
-            <select
-              name="customerId"
-              value={form.customerId}
-              onChange={handleChange}
-              required
-            >
-              <option value="">Pilih pelanggan</option>
-              {customers.map((customer) => (
-                <option key={customer.id} value={customer.id}>
-                  {customer.name} — {customer.vehicle?.plate}
-                </option>
-              ))}
-            </select>
-          </label>
+            <div className="field-row">
+              <select
+                name="customerId"
+                value={form.customerId}
+                onChange={handleChange}
+                aria-label="Pelanggan"
+                required
+              >
+                <option value="">Pilih pelanggan</option>
+                {customers.map((customer) => (
+                  <option key={customer.id} value={customer.id}>
+                    {customer.name} — {customer.vehicle?.plate}
+                  </option>
+                ))}
+              </select>
+              <Button
+                variant="ghost"
+                className="btn-sm"
+                onClick={() => setCustomerOpen(true)}
+                title="Tambah pelanggan baru"
+              >
+                <PlusIcon size={14} /> Pelanggan baru
+              </Button>
+            </div>
+          </div>
 
           <label className="form-field">
             <span>Mekanik</span>
@@ -405,6 +432,29 @@ export default function ServiceOrders() {
       </Modal>
 
       <Modal
+        open={customerOpen}
+        onClose={() => setCustomerOpen(false)}
+        title="Pelanggan baru"
+        description="Tambahkan pelanggan dan kendaraannya tanpa meninggalkan order ini."
+        size="lg"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setCustomerOpen(false)}>
+              Batal
+            </Button>
+            <Button type="submit" form="order-customer-form">
+              Simpan pelanggan
+            </Button>
+          </>
+        }
+      >
+        <CustomerForm
+          formId="order-customer-form"
+          onSubmit={handleCreateCustomer}
+        />
+      </Modal>
+
+      <Modal
         open={Boolean(selectedOrder)}
         onClose={() => setSelectedId(null)}
         title={selectedOrder ? `Detail ${selectedOrder.id}` : 'Detail order'}
@@ -459,7 +509,7 @@ export default function ServiceOrders() {
               </div>
               <div>
                 <dt>ID order</dt>
-                <dd>{selectedOrder.id}</dd>
+                <dd className="job-id">{selectedOrder.id}</dd>
               </div>
             </dl>
 
@@ -484,7 +534,8 @@ export default function ServiceOrders() {
 
             <p className="form-note">
               <WrenchIcon size={15} />
-              Perubahan status langsung tersimpan di data demo dan akan
+              Status <strong>Dibayar</strong> otomatis membuat catatan
+              pembayaran dan pemasukan arus kas. Perubahan lain langsung
               tercermin pada dashboard.
             </p>
           </div>

@@ -14,6 +14,46 @@ const DATA_KEYS = [
   'cashflow',
 ]
 
+function normalizeData(data) {
+  const orders = data.orders.map((order) => {
+    const completed = order.status === 'selesai' || order.status === 'dibayar'
+
+    return {
+      ...order,
+      completedAt:
+        order.completedAt ??
+        (completed ? order.createdAt ?? formatDateInput() : null),
+    }
+  })
+
+  const payments = data.payments.map((payment) => ({
+    ...payment,
+    amount: Number(payment.amount) || 0,
+  }))
+
+  const cashflow = data.cashflow.map((entry) => {
+    if (entry.paymentId || entry.type !== 'masuk') return entry
+
+    const linkedPayment = payments.find(
+      (payment) =>
+        payment.status === 'lunas' &&
+        Number(payment.amount) === Number(entry.amount) &&
+        payment.paidAt === entry.date &&
+        String(entry.description).includes(payment.orderId),
+    )
+
+    return linkedPayment
+      ? {
+          ...entry,
+          paymentId: linkedPayment.id,
+          orderId: linkedPayment.orderId,
+        }
+      : entry
+  })
+
+  return { ...data, orders, payments, cashflow }
+}
+
 function loadData() {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY)
@@ -22,7 +62,7 @@ function loadData() {
     const parsed = JSON.parse(raw)
     const valid = DATA_KEYS.every((key) => Array.isArray(parsed?.[key]))
 
-    return valid ? parsed : createSeedData()
+    return valid ? normalizeData(parsed) : createSeedData()
   } catch {
     return createSeedData()
   }
@@ -41,6 +81,75 @@ function nextId(items, prefix, digits = 3) {
 
 function nextOrderId(orders) {
   return nextId(orders, `WO-${new Date().getFullYear()}-`, 4)
+}
+
+function nextPaymentId(payments) {
+  return nextId(payments, `PAY-${new Date().getFullYear()}-`, 4)
+}
+
+function paymentForOrder(payments, orderId) {
+  return payments.find((payment) => payment.orderId === orderId) ?? null
+}
+
+function appendPaymentIncome(state, payment) {
+  if (payment.status !== 'lunas') return state
+
+  const alreadyRecorded = state.cashflow.some(
+    (entry) => entry.paymentId === payment.id,
+  )
+  if (alreadyRecorded) return state
+
+  const entry = {
+    id: nextId(state.cashflow, 'CSH-'),
+    date: payment.paidAt || formatDateInput(),
+    type: 'masuk',
+    category: 'Pembayaran servis',
+    description: `Pembayaran ${payment.orderId} via ${payment.method}`,
+    amount: Number(payment.amount),
+    paymentId: payment.id,
+    orderId: payment.orderId,
+  }
+
+  return { ...state, cashflow: [entry, ...state.cashflow] }
+}
+
+function withSettledOrder(state, order) {
+  const today = formatDateInput()
+  const existing = paymentForOrder(state.payments, order.id)
+
+  if (existing?.status === 'lunas') {
+    return appendPaymentIncome(state, existing)
+  }
+
+  if (existing) {
+    const settled = {
+      ...existing,
+      amount: Number(existing.amount) || Number(order.estimate),
+      status: 'lunas',
+      paidAt: today,
+    }
+    const next = {
+      ...state,
+      payments: state.payments.map((payment) =>
+        payment.id === existing.id ? settled : payment,
+      ),
+    }
+
+    return appendPaymentIncome(next, settled)
+  }
+
+  const payment = {
+    id: nextPaymentId(state.payments),
+    orderId: order.id,
+    customerId: order.customerId,
+    amount: Number(order.estimate) || 0,
+    method: 'Tunai',
+    status: 'lunas',
+    paidAt: today,
+  }
+  const next = { ...state, payments: [payment, ...state.payments] }
+
+  return appendPaymentIncome(next, payment)
 }
 
 export default function DataProvider({ children }) {
@@ -68,25 +177,83 @@ export default function DataProvider({ children }) {
   }, [])
 
   const updateOrderStatus = useCallback((orderId, status) => {
-    setData((previous) => ({
-      ...previous,
-      orders: previous.orders.map((order) =>
-        order.id === orderId ? { ...order, status } : order,
-      ),
-    }))
+    setData((previous) => {
+      const order = previous.orders.find((item) => item.id === orderId)
+      if (!order) return previous
+
+      const today = formatDateInput()
+      const completed = status === 'selesai' || status === 'dibayar'
+      const updatedOrder = {
+        ...order,
+        status,
+        completedAt: completed ? order.completedAt ?? today : null,
+      }
+
+      let next = {
+        ...previous,
+        orders: previous.orders.map((item) =>
+          item.id === orderId ? updatedOrder : item,
+        ),
+      }
+
+      // Membatalkan status "dibayar" juga membatalkan pembayaran dan kas
+      // yang otomatis dibuat dari order tersebut agar semua menu tetap sinkron.
+      if (order.status === 'dibayar' && status !== 'dibayar') {
+        const linkedPaymentIds = new Set(
+          next.payments
+            .filter((payment) => payment.orderId === orderId)
+            .map((payment) => payment.id),
+        )
+
+        next = {
+          ...next,
+          payments: next.payments.filter(
+            (payment) => payment.orderId !== orderId,
+          ),
+          cashflow: next.cashflow.filter(
+            (entry) =>
+              !linkedPaymentIds.has(entry.paymentId) &&
+              !(
+                entry.orderId === orderId &&
+                entry.category === 'Pembayaran servis'
+              ),
+          ),
+        }
+      }
+
+      if (!completed) {
+        next = {
+          ...next,
+          payments: next.payments.filter(
+            (payment) =>
+              !(payment.orderId === orderId && payment.status === 'pending'),
+          ),
+        }
+      }
+
+      return status === 'dibayar'
+        ? withSettledOrder(next, updatedOrder)
+        : next
+    })
   }, [])
 
-  const addCustomer = useCallback((payload) => {
-    setData((previous) => {
+  const addCustomer = useCallback(
+    (payload) => {
       const customer = {
         ...payload,
-        id: nextId(previous.customers, 'CUS-'),
+        id: nextId(data.customers, 'CUS-'),
         joinedAt: formatDateInput(),
       }
 
-      return { ...previous, customers: [customer, ...previous.customers] }
-    })
-  }, [])
+      setData((previous) => ({
+        ...previous,
+        customers: [customer, ...previous.customers],
+      }))
+
+      return customer
+    },
+    [data.customers],
+  )
 
   const addMechanic = useCallback((payload) => {
     setData((previous) => {
@@ -139,23 +306,36 @@ export default function DataProvider({ children }) {
 
   const addPayment = useCallback((payload) => {
     setData((previous) => {
+      const order = previous.orders.find(
+        (item) => item.id === payload.orderId,
+      )
       const payment = {
         ...payload,
-        id: nextId(previous.payments, `PAY-${new Date().getFullYear()}-`, 4),
+        amount: Number(payload.amount),
+        id: nextPaymentId(previous.payments),
       }
 
-      return {
+      let next = {
         ...previous,
         payments: [payment, ...previous.payments],
-        orders:
-          payment.status === 'lunas'
-            ? previous.orders.map((order) =>
-                order.id === payment.orderId
-                  ? { ...order, status: 'dibayar' }
-                  : order,
-              )
-            : previous.orders,
       }
+
+      if (payment.status === 'lunas' && order) {
+        next = {
+          ...next,
+          orders: next.orders.map((item) =>
+            item.id === order.id
+              ? {
+                  ...item,
+                  status: 'dibayar',
+                  completedAt: item.completedAt ?? formatDateInput(),
+                }
+              : item,
+          ),
+        }
+      }
+
+      return appendPaymentIncome(next, payment)
     })
   }, [])
 
@@ -164,15 +344,25 @@ export default function DataProvider({ children }) {
       const payment = previous.payments.find((item) => item.id === paymentId)
       if (!payment) return previous
 
-      return {
+      const today = formatDateInput()
+      const settled = { ...payment, status: 'lunas', paidAt: today }
+      const next = {
         ...previous,
         payments: previous.payments.map((item) =>
-          item.id === paymentId ? { ...item, status: 'lunas' } : item,
+          item.id === paymentId ? settled : item,
         ),
         orders: previous.orders.map((order) =>
-          order.id === payment.orderId ? { ...order, status: 'dibayar' } : order,
+          order.id === payment.orderId
+            ? {
+                ...order,
+                status: 'dibayar',
+                completedAt: order.completedAt ?? today,
+              }
+            : order,
         ),
       }
+
+      return appendPaymentIncome(next, settled)
     })
   }, [])
 

@@ -252,7 +252,7 @@ const payments = [
     amount: 450000,
     method: 'QRIS',
     status: 'lunas',
-    paidAt: daysAgoISO(3),
+    paidAt: daysAgoISO(1),
   },
   {
     id: 'PAY-2026-0090',
@@ -261,7 +261,7 @@ const payments = [
     amount: 1500000,
     method: 'Transfer bank',
     status: 'lunas',
-    paidAt: daysAgoISO(4),
+    paidAt: daysAgoISO(3),
   },
   {
     id: 'PAY-2026-0089',
@@ -270,7 +270,7 @@ const payments = [
     amount: 550000,
     method: 'Tunai',
     status: 'lunas',
-    paidAt: daysAgoISO(5),
+    paidAt: daysAgoISO(4),
   },
   {
     id: 'PAY-2026-0088',
@@ -279,7 +279,7 @@ const payments = [
     amount: 150000,
     method: 'Tunai',
     status: 'lunas',
-    paidAt: daysAgoISO(6),
+    paidAt: daysAgoISO(5),
   },
   {
     id: 'PAY-2026-0087',
@@ -430,6 +430,8 @@ const cashflow = [
     category: 'Pembayaran servis',
     description: 'Pembayaran WO-2026-0143 via QRIS',
     amount: 450000,
+    paymentId: 'PAY-2026-0091',
+    orderId: 'WO-2026-0143',
   },
   {
     id: 'CSH-003',
@@ -446,6 +448,8 @@ const cashflow = [
     category: 'Pembayaran servis',
     description: 'Pembayaran WO-2026-0142 via transfer',
     amount: 1500000,
+    paymentId: 'PAY-2026-0090',
+    orderId: 'WO-2026-0142',
   },
   {
     id: 'CSH-005',
@@ -454,6 +458,8 @@ const cashflow = [
     category: 'Pembayaran servis',
     description: 'Pembayaran WO-2026-0141 tunai',
     amount: 550000,
+    paymentId: 'PAY-2026-0089',
+    orderId: 'WO-2026-0141',
   },
   {
     id: 'CSH-006',
@@ -462,6 +468,8 @@ const cashflow = [
     category: 'Pembayaran servis',
     description: 'Pembayaran WO-2026-0140 tunai',
     amount: 150000,
+    paymentId: 'PAY-2026-0088',
+    orderId: 'WO-2026-0140',
   },
   {
     id: 'CSH-007',
@@ -478,6 +486,8 @@ const cashflow = [
     category: 'Pembayaran servis',
     description: 'Pembayaran WO-2026-0139 via transfer',
     amount: 700000,
+    paymentId: 'PAY-2026-0087',
+    orderId: 'WO-2026-0139',
   },
   {
     id: 'CSH-009',
@@ -517,7 +527,13 @@ export function createSeedData() {
   return {
     customers,
     mechanics,
-    orders,
+    orders: orders.map((order) => ({
+      ...order,
+      completedAt:
+        order.status === 'selesai' || order.status === 'dibayar'
+          ? order.createdAt
+          : null,
+    })),
     payments,
     inventory,
     cashflow,

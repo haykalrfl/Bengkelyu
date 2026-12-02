@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import Avatar from '../components/ui/Avatar'
 import Badge from '../components/ui/Badge'
+import CustomerForm from '../components/ui/CustomerForm'
 import EmptyState from '../components/ui/EmptyState'
 import Modal from '../components/ui/Modal'
 import PageHeader from '../components/ui/PageHeader'
@@ -18,25 +19,11 @@ import { useAppData } from '../hooks/useAppData'
 import { formatCurrency, formatDate, relativeDay } from '../utils/format'
 import { ORDER_STATUS } from '../utils/status'
 
-const EMPTY_FORM = {
-  name: '',
-  phone: '',
-  email: '',
-  address: '',
-  plate: '',
-  model: '',
-  year: '',
-}
-
-const CURRENT_YEAR = new Date().getFullYear()
-
 export default function Customers() {
   const { customers, orders, payments, addCustomer } = useAppData()
   const [search, setSearch] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
   const [selectedId, setSelectedId] = useState(null)
-  const [form, setForm] = useState(EMPTY_FORM)
-  const [errors, setErrors] = useState({})
 
   const selectedCustomer =
     customers.find((customer) => customer.id === selectedId) ?? null
@@ -80,55 +67,15 @@ export default function Customers() {
   }
 
   function openCreate() {
-    setForm(EMPTY_FORM)
-    setErrors({})
     setCreateOpen(true)
   }
 
   function closeCreate() {
     setCreateOpen(false)
-    setForm(EMPTY_FORM)
-    setErrors({})
   }
 
-  function handleChange(event) {
-    const { name, value } = event.target
-    setForm((previous) => ({ ...previous, [name]: value }))
-    setErrors((previous) => {
-      if (!previous[name]) return previous
-      const next = { ...previous }
-      delete next[name]
-      return next
-    })
-  }
-
-  function handleSubmit(event) {
-    event.preventDefault()
-
-    const nextErrors = {}
-    if (!form.name.trim()) nextErrors.name = 'Nama wajib diisi.'
-    if (!form.phone.trim()) nextErrors.phone = 'Nomor HP wajib diisi.'
-    if (!form.plate.trim()) nextErrors.plate = 'Plat nomor wajib diisi.'
-    if (!form.model.trim()) nextErrors.model = 'Model kendaraan wajib diisi.'
-
-    if (Object.keys(nextErrors).length > 0) {
-      setErrors(nextErrors)
-      return
-    }
-
-    addCustomer({
-      name: form.name.trim(),
-      phone: form.phone.trim(),
-      email: form.email.trim(),
-      address: form.address.trim(),
-      vehicle: {
-        plate: form.plate.trim().toUpperCase(),
-        model: form.model.trim(),
-        year: form.year ? Number(form.year) : null,
-      },
-      notes: '',
-    })
-
+  function handleCreateCustomer(payload) {
+    addCustomer(payload)
     closeCreate()
   }
 
@@ -248,101 +195,10 @@ export default function Customers() {
           </>
         }
       >
-        <form id="customer-form" className="form-grid" onSubmit={handleSubmit}>
-          <label className={`form-field ${errors.name ? 'has-error' : ''}`}>
-            <span>Nama lengkap</span>
-            <input
-              name="name"
-              value={form.name}
-              onChange={handleChange}
-              placeholder="Nama pelanggan"
-              autoFocus
-              required
-            />
-            {errors.name && <small className="form-hint-error">{errors.name}</small>}
-          </label>
-
-          <label className={`form-field ${errors.phone ? 'has-error' : ''}`}>
-            <span>Nomor HP</span>
-            <input
-              name="phone"
-              value={form.phone}
-              onChange={handleChange}
-              placeholder="0812-3456-7890"
-              inputMode="tel"
-              required
-            />
-            {errors.phone && (
-              <small className="form-hint-error">{errors.phone}</small>
-            )}
-          </label>
-
-          <label className="form-field">
-            <span>Email (opsional)</span>
-            <input
-              type="email"
-              name="email"
-              value={form.email}
-              onChange={handleChange}
-              placeholder="nama@email.com"
-            />
-          </label>
-
-          <label className="form-field">
-            <span>Alamat (opsional)</span>
-            <input
-              name="address"
-              value={form.address}
-              onChange={handleChange}
-              placeholder="Alamat pelanggan"
-            />
-          </label>
-
-          <div className="form-divider form-field-full">
-            <CarIcon size={16} /> Data kendaraan
-          </div>
-
-          <label className={`form-field ${errors.plate ? 'has-error' : ''}`}>
-            <span>Plat nomor</span>
-            <input
-              name="plate"
-              value={form.plate}
-              onChange={handleChange}
-              placeholder="B 1234 XYZ"
-              required
-            />
-            {errors.plate && (
-              <small className="form-hint-error">{errors.plate}</small>
-            )}
-          </label>
-
-          <label className={`form-field ${errors.model ? 'has-error' : ''}`}>
-            <span>Model kendaraan</span>
-            <input
-              name="model"
-              value={form.model}
-              onChange={handleChange}
-              placeholder="Toyota Avanza"
-              required
-            />
-            {errors.model && (
-              <small className="form-hint-error">{errors.model}</small>
-            )}
-          </label>
-
-          <label className="form-field">
-            <span>Tahun (opsional)</span>
-            <input
-              type="number"
-              name="year"
-              min="1980"
-              max={CURRENT_YEAR + 1}
-              value={form.year}
-              onChange={handleChange}
-              placeholder="2020"
-            />
-          </label>
-        </form>
+        <CustomerForm
+          formId="customer-form"
+          onSubmit={handleCreateCustomer}
+        />
       </Modal>
 
       <Modal
@@ -421,7 +277,7 @@ export default function Customers() {
                     .map((order) => (
                       <li key={order.id}>
                         <div>
-                          <strong>{order.id}</strong>
+                          <strong className="job-id">{order.id}</strong>
                           <span>
                             {order.complaint.length > 64
                               ? `${order.complaint.slice(0, 64)}...`
